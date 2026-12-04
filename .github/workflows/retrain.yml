@@ -1,0 +1,52 @@
+# Reentrena el modelo con las revisiones «sí es un bache / no lo es» de los usuarios.
+# Solo publica el modelo nuevo si mejora al actual en imágenes reservadas (ver train/retrain.py).
+# Secretos del repositorio: FEEDBACK_URL (servidor de BacheBus) y TRAINER_TOKEN.
+# Variable opcional RETRAIN_RUNNER (p. ej. «self-hosted») para entrenar en un equipo propio con GPU.
+name: Reentrenar modelo con revisiones
+on:
+  schedule:
+    - cron: '17 3 * * 1'   # lunes a las 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Publicar aunque no supere los criterios de mejora'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: retrain
+  cancel-in-progress: false
+jobs:
+  retrain:
+    runs-on: ${{ vars.RETRAIN_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar dependencias
+        run: |
+          if [ -z "${{ vars.RETRAIN_RUNNER }}" ]; then pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu; fi
+          pip install ultralytics onnx onnxslim
+      - name: Reentrenar y evaluar
+        id: rt
+        env:
+          FEEDBACK_URL: ${{ secrets.FEEDBACK_URL }}
+          TRAINER_TOKEN: ${{ secrets.TRAINER_TOKEN }}
+          RETRAIN_WORK: ${{ runner.temp }}/retrain
+        run: python train/retrain.py --app-dir . ${{ inputs.force && '--force' || '' }}
+      - name: Publicar el modelo nuevo
+        if: steps.rt.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMMARY: ${{ steps.rt.outputs.summary }}
+        run: |
+          git config user.name "bachebus-bot"
+          git config user.email "bachebus-bot@users.noreply.github.com"
+          git add -A model train/weights sw.js
+          git commit -m "Modelo reentrenado con revisiones de usuarios" -m "$SUMMARY"
+          git push
+          gh workflow run pages.yml --ref "${{ github.ref_name }}"

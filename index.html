@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15171a">
+<meta name="license" content="CC BY-NC-SA 4.0">
+<link rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">
+<meta name="description" content="Detección de baches desde el autobús con la cámara y el GPS del móvil, y envío revisado a Ocoval (València).">
+<title>BacheBus València</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:10px max(4vw,16px);padding-top:max(10px,env(safe-area-inset-top));background:rgba(21,23,26,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--head);font-size:24px;font-weight:700;text-decoration:none;color:var(--ink)}
+.brand i{width:30px;height:30px;border-radius:8px;background:var(--yel);display:grid;place-items:center;color:#161616;font-style:normal;font-size:18px}
+.nav{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap}
+.nav a{padding:8px 12px;border-radius:8px;color:var(--mut);text-decoration:none;font-weight:600;min-height:40px;display:inline-flex;align-items:center}
+.nav a.on,.nav a:hover{color:var(--ink);background:var(--bg3)}
+@media(max-width:520px){.brand span{display:none}.nav a{padding:8px 9px}}
+</style>
+<header class="top">
+  <a class="brand" href="#inicio"><i>◆</i><span>BacheBus València</span></a>
+  <nav class="nav">
+    <a href="#inicio" data-v="inicio">Inicio</a>
+    <a href="#historial" data-v="historial">Rutas</a>
+    <a href="#ajustes" data-v="ajustes">Ajustes</a>
+  </nav>
+</header>
+
+<main>
+<!-- ============ INICIO ============ -->
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,48px);align-items:center}
+.hero svg{width:100%;height:auto;display:block;border-radius:16px;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+.acts{display:grid;gap:12px;margin:22px 0 14px}
+.status{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:8px}
+.steps .card b{font-family:var(--head);font-size:30px;color:var(--yel);display:block;line-height:1}
+.warn{border-left:5px solid var(--yel);background:#24221a}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}.hero figure{order:-1}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section id="v-inicio" class="view">
+  <div class="band"><div class="wrap hero">
+    <div>
+      <h1>Baches detectados desde el autobús, avisados a Ocoval</h1>
+      <p class="mut">La cámara trasera del móvil, montada junto al puesto de conducción, busca baches en la calzada mientras haces la ruta. Al terminar revisas cada bache (foto, ubicación, severidad y confianza) y decides cuáles se envían al servicio 72 horas.</p>
+      <div class="acts">
+        <button class="btn pri big" id="b-new">Nueva ruta con cámara y GPS</button>
+        <div class="row">
+          <button class="btn" id="b-video">Analizar un vídeo grabado</button>
+          <a class="btn" href="#historial">Ver rutas anteriores</a>
+        </div>
+      </div>
+      <div class="status" id="status">
+        <span class="chip" id="st-model">Modelo: cargando…</span>
+        <span class="chip" id="st-ep">Motor: –</span>
+        <span class="chip" id="st-secure">–</span>
+      </div>
+    </div>
+    <figure style="margin:0">
+      <svg viewBox="0 0 640 400" role="img" aria-label="Vista desde el puesto de conducción: calzada con un bache recuadrado por el detector y la línea de horizonte calibrada">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c3a4f"/><stop offset="1" stop-color="#8b8f8a"/></linearGradient>
+          <linearGradient id="asf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b4f55"/><stop offset="1" stop-color="#26292d"/></linearGradient>
+          <radialGradient id="hole" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="#0d0e10"/><stop offset=".75" stop-color="#1b1d20"/><stop offset="1" stop-color="#5d6167"/></radialGradient>
+          <g id="dash"><polygon points="-3,0 3,0 4,14 -4,14" fill="#e9e6d8"/></g>
+        </defs>
+        <rect width="640" height="172" fill="url(#sky)"/>
+        <g fill="#3a4250"><rect x="0" y="70" width="70" height="102"/><rect x="60" y="100" width="90" height="72"/><rect x="150" y="128" width="70" height="44"/><rect x="226" y="146" width="50" height="26"/><rect x="560" y="60" width="80" height="112"/><rect x="480" y="98" width="86" height="74"/><rect x="420" y="128" width="64" height="44"/><rect x="368" y="148" width="46" height="24"/></g>
+        <g fill="#556073" opacity=".6"><rect x="12" y="84" width="10" height="12"/><rect x="34" y="84" width="10" height="12"/><rect x="12" y="110" width="10" height="12"/><rect x="34" y="110" width="10" height="12"/><rect x="576" y="76" width="10" height="12"/><rect x="600" y="76" width="10" height="12"/><rect x="576" y="102" width="10" height="12"/><rect x="600" y="102" width="10" height="12"/></g>
+        <polygon points="292,172 348,172 700,400 -60,400" fill="url(#asf)"/>
+        <polygon points="292,172 300,172 20,400 -10,400" fill="#d9d6c8" opacity=".85"/>
+        <polygon points="340,172 348,172 650,400 620,400" fill="#d9d6c8" opacity=".85"/>
+        <use href="#dash" transform="translate(320,180) scale(.35)"/><use href="#dash" transform="translate(320,196) scale(.55)"/><use href="#dash" transform="translate(320,222) scale(.85)"/><use href="#dash" transform="translate(320,262) scale(1.3)"/><use href="#dash" transform="translate(320,322) scale(2)"/>
+        <ellipse cx="400" cy="300" rx="52" ry="15" fill="url(#hole)"/>
+        <path d="M350 298 q50 -18 100 -2" stroke="#7d8187" stroke-width="2" fill="none" opacity=".7"/>
+        <ellipse cx="236" cy="236" rx="16" ry="5" fill="#1d1f22" opacity=".8"/>
+        <rect x="337" y="276" width="126" height="44" fill="none" stroke="#ffd400" stroke-width="3" rx="2"/>
+        <rect x="337" y="254" width="104" height="22" fill="#ffd400"/>
+        <text x="344" y="270" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="700" font-size="16" fill="#161616">bache 91 %</text>
+        <line x1="0" y1="172" x2="640" y2="172" stroke="#4fd2ff" stroke-width="2" stroke-dasharray="10 7"/>
+        <rect x="16" y="160" width="86" height="22" rx="11" fill="#4fd2ff"/><text x="28" y="176" font-family="Barlow,sans-serif" font-size="13" font-weight="600" fill="#08202a">horizonte</text>
+        <path d="M0 0H640V400H0Z M22 18 Q320 4 618 18 L628 346 Q320 372 12 346Z" fill="#0b0c0e" fill-rule="evenodd"/>
+        <rect x="0" y="352" width="640" height="48" fill="#0b0c0e"/>
+        <g font-family="Barlow,sans-serif" font-size="13" font-weight="600"><rect x="40" y="30" width="78" height="24" rx="12" fill="#15171a" opacity=".85"/><text x="52" y="47" fill="#f2f2ee">GPS ±4 m</text><rect x="126" y="30" width="58" height="24" rx="12" fill="#15171a" opacity=".85"/><text x="138" y="47" fill="#f2f2ee">6 fps</text></g>
+      </svg>
+    </figure>
+  </div></div>
+  <div class="dashes"></div>
+  <div class="band"><div class="wrap">
+    <h2>Cómo se usa</h2>
+    <div class="steps">
+      <div class="card"><b>1</b><h3>Monta el móvil</h3><p class="mut">En horizontal, en un soporte pegado al parabrisas, con la calzada centrada. Conéctalo al cargador.</p></div>
+      <div class="card"><b>2</b><h3>Calibra e inicia</h3><p class="mut">Con el autobús parado, ajusta la línea del horizonte y el límite del salpicadero y pulsa «Iniciar ruta».</p></div>
+      <div class="card"><b>3</b><h3>Conduce</h3><p class="mut">No hay que tocar nada: la app detecta, ubica y agrupa los baches y guarda la mejor foto de cada uno.</p></div>
+      <div class="card"><b>4</b><h3>Revisa y envía</h3><p class="mut">Al finalizar eliges qué baches se envían a Ocoval. Nada se envía sin tu confirmación.</p></div>
+    </div>
+    <div class="card warn" style="margin-top:16px"><b>Seguridad:</b> el conductor no debe manipular el móvil con el vehículo en marcha. Inicia y finaliza la ruta con el autobús detenido. BacheBus es una herramienta independiente: no es un servicio de Ocoval ni del Ajuntament de València.</div>
+    <p class="mut" style="font-size:14px;margin-top:18px">BacheBus València © 2026 Juan Pedro Carbonell-Rivera · <a rel="license" href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.es">CC BY-NC-SA 4.0</a>. Componentes de terceros y modelo de detección con sus propias licencias (ver LICENSE.md). Mapas © colaboradores de OpenStreetMap.</p>
+  </div></div>
+</section>
+
+<!-- ============ VÍDEO GRABADO ============ -->
+<section id="v-video" class="view" hidden>
+  <div class="band"><div class="wrap" style="max-width:760px">
+    <h2>Analizar un vídeo grabado</h2>
+    <p class="mut">Útil en PC o tablet: carga un vídeo grabado desde el autobús. Si tienes la traza GPS (GPX) de ese trayecto, los baches quedarán ubicados; si no, podrás situarlos a mano en el mapa.</p>
+    <div class="card" style="display:grid;gap:14px">
+      <div><label for="f-video">Vídeo (MP4, WebM, MOV)</label><input id="f-video" type="file" accept="video/*"></div>
+      <div><label for="f-gpx">Traza GPS en GPX (opcional)</label><input id="f-gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml"></div>
+      <div class="row" style="align-items:end">
+        <div style="flex:1 1 240px"><label for="f-vstart">Hora de inicio del vídeo</label><input id="f-vstart" type="datetime-local" step="1"></div>
+        <div style="flex:0 1 160px"><label for="f-voff">Desfase (s)</label><input id="f-voff" type="number" step="0.5" value="0"></div>
+      </div>
+      <p class="mut" id="gpx-info" style="margin:0">Sin traza GPS.</p>
+      <div class="row"><button class="btn pri" id="b-vgo" disabled>Calibrar y analizar</button><a class="btn" href="#inicio">Volver</a></div>
+    </div>
+  </div></div>
+</section>
+
+<!-- ============ CÁMARA / ANÁLISIS ============ -->
+<style>
+.live{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column}
+.stage{position:relative;flex:1;overflow:hidden;touch-action:none}
+.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hline{position:absolute;left:0;right:0;height:44px;margin-top:-22px;cursor:ns-resize;display:flex;align-items:center;touch-action:none}
+.hline::before{content:"";position:absolute;left:0;right:0;top:21px;border-top:2px dashed #4fd2ff}
+.hline span{position:relative;margin-left:12px;background:#4fd2ff;color:#08202a;font-weight:700;font-size:14px;padding:4px 12px;border-radius:99px}
+.hline.bot::before{border-color:#ff9f43}.hline.bot span{background:#ff9f43;color:#2a1600}
+.hud{display:flex;gap:8px;align-items:center;padding:8px max(12px,env(safe-area-inset-left));background:rgba(12,13,15,.92)}
+.hud.top{position:absolute;top:0;left:0;right:0;flex-wrap:wrap;padding-top:max(8px,env(safe-area-inset-top));background:linear-gradient(rgba(0,0,0,.75),rgba(0,0,0,0))}
+.stat{min-width:64px;text-align:center}
+.stat b{display:block;font-family:var(--head);font-size:26px;line-height:1}
+.stat span{font-size:12px;color:var(--mut)}
+.stat.hi b{color:var(--yel)}
+.hud.bottom{justify-content:flex-end;flex-wrap:wrap;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+#calib-msg{margin-right:auto;font-size:14px;color:#d8dbe0;max-width:52ch}
+.hold{position:relative;overflow:hidden}.hold i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.25)}
+.prog{height:8px;background:#222}.prog i{display:block;height:100%;width:0;background:var(--yel)}
+.toast{position:absolute;left:50%;top:84px;transform:translateX(-50%);background:rgba(20,20,20,.9);border:1px solid var(--line);padding:8px 14px;border-radius:10px;font-size:15px;max-width:90vw}
+</style>
+<section id="v-live" class="live" hidden>
+  <div class="stage" id="stage">
+    <video id="vid" playsinline muted autoplay></video>
+    <canvas id="ov"></canvas>
+    <div class="hline" id="h-hor" data-k="horizon"><span>Horizonte</span></div>
+    <div class="hline bot" id="h-bot" data-k="bottom"><span>Límite inferior</span></div>
+    <div class="hud top">
+      <div class="stat"><b id="s-time">00:00</b><span>tiempo</span></div>
+      <div class="stat"><b id="s-km">0,0</b><span>km</span></div>
+      <div class="stat"><b id="s-spd">–</b><span>km/h</span></div>
+      <div class="stat"><b id="s-gps">–</b><span>GPS</span></div>
+      <div class="stat"><b id="s-fps">–</b><span>fps</span></div>
+      <div class="stat hi"><b id="s-n">0</b><span>baches</span></div>
+    </div>
+    <div class="toast" id="toast" hidden></div>
+  </div>
+  <div class="prog" id="vprog" hidden><i></i></div>
+  <div class="hud bottom">
+    <div id="calib-msg">Arrastra la línea azul hasta el horizonte de la calzada y la naranja justo por encima del salpicadero o el limpiaparabrisas.</div>
+    <button class="btn" id="b-cancel">Cancelar</button>
+    <button class="btn pri big" id="b-start">Iniciar ruta</button>
+    <button class="btn dan big hold" id="b-stop" hidden><i></i>Mantén pulsado para finalizar</button>
+  </div>
+</section>
+
+<!-- ============ RESUMEN ============ -->
+<style>
+.sumhead{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:14px 0}
+.kpi{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-family:var(--head);font-size:30px;line-height:1.05}
+.kpi span{font-size:13px;color:var(--mut)}
+.sumgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;align-items:start}
+#map{height:clamp(300px,52vh,560px);border-radius:var(--r);border:1px solid var(--line);background:#20242a;position:sticky;top:70px;isolation:isolate;z-index:0}
+.plist{display:grid;gap:10px}
+.pc{display:grid;grid-template-columns:auto 132px minmax(0,1fr);gap:12px;align-items:start;background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);padding:10px}
+.pc.sel{border-color:var(--yel);box-shadow:0 0 0 1px var(--yel) inset}
+.pc.off{opacity:.6}
+.pc input[type=checkbox]{width:26px;height:26px;margin:4px;accent-color:#ffd400}
+.pc .th{width:132px;height:96px;border-radius:8px;background:#0b0c0e center/cover no-repeat;border:0;padding:0;cursor:zoom-in}
+.pc h3{font-size:19px;margin:0 0 4px}
+.pc .meta{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:14px;color:var(--mut)}
+.pc .meta b{color:var(--ink);font-weight:600}
+.pc .acts2{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pc .acts2 .btn{min-height:38px;padding:6px 12px;font-size:14px}
+.sendbar{position:sticky;bottom:0;z-index:15;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px max(4vw,16px);padding-bottom:max(12px,env(safe-area-inset-bottom));background:rgba(21,23,26,.96);border-top:1px solid var(--line)}
+.sendbar .grow{margin-right:auto}
+.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:4px 0 10px;font-size:15px}
+.filters label{display:inline-flex;gap:6px;align-items:center;font-weight:500;margin:0}
+@media(max-width:960px){.sumgrid{grid-template-columns:minmax(0,1fr)}#map{position:relative;top:0;height:300px}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.sendbar{gap:8px;padding-top:8px}.sendbar .grow{flex:1 1 100%;font-size:14px}.sendbar .btn.big{min-height:50px;font-size:18px;flex:1}.sendbar .btn{flex:0 1 auto}}
+@media(max-width:520px){.pc{grid-template-columns:auto minmax(0,1fr)}.pc .th{grid-column:1/-1;width:100%;height:150px;order:-1}}
+</style>
+<section id="v-resumen" class="view" hidden>
+  <div class="band" style="padding-bottom:12px"><div class="wrap">
+    <div class="sumhead">
+      <div><h2 id="r-title">Resumen de la ruta</h2><div class="mut" id="r-sub"></div></div>
+      <div class="row"><button class="btn" id="b-export">Exportar…</button></div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="sumgrid">
+      <div><div id="map"></div><p class="mut" style="font-size:13px;margin-top:6px">Mapa © colaboradores de OpenStreetMap. Las posiciones se estiman proyectando la imagen sobre la calzada.</p></div>
+      <div>
+        <div class="filters">
+          <label><input type="checkbox" id="fl-dud"> Mostrar dudosos</label>
+          <label><input type="checkbox" id="fl-done" checked> Mostrar enviados y descartados</label>
+          <button class="btn" id="b-selall" style="min-height:38px">Seleccionar confirmados</button>
+          <button class="btn" id="b-selnone" style="min-height:38px">Ninguno</button>
+        </div>
+        <div class="plist" id="plist"></div>
+      </div>
+    </div>
+  </div></div>
+  <div class="sendbar">
+    <div class="grow"><b id="sel-n">0</b> seleccionados para Ocoval · <span class="mut" id="sel-dest"></span></div>
+    <button class="btn" id="b-nosend">No enviar ahora</button>
+    <button class="btn pri big" id="b-send" disabled>Enviar a Ocoval</button>
+  </div>
+</section>
+
+<!-- ============ HISTORIAL ============ -->
+<section id="v-historial" class="view" hidden>
+  <div class="band"><div class="wrap">
+    <h2>Rutas guardadas</h2>
+    <p class="mut">Se guardan solo en este dispositivo y navegador.</p>
+    <div class="plist" id="hlist"></div>
+  </div></div>
+</section>
+
+<!-- ============ AJUSTES ============ -->
+<style>
+.sgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px}
+.sgrid .help{font-size:13px;color:var(--mut);margin:4px 0 0}
+fieldset{border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:0 0 16px}
+legend{font-family:var(--head);font-size:22px;font-weight:700;padding:0 6px}
+.ck{display:flex;gap:10px;align-items:flex-start}.ck input{width:22px;height:22px;margin-top:2px;accent-color:#ffd400}
+@media(max-width:640px){.sgrid{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="v-ajustes" class="view" hidden>
+  <div class="band"><div class="wrap" style="max-width:900px">
+    <h2>Ajustes</h2>
+    <form id="sform" autocomplete="on"></form>
+    <div class="row"><button class="btn pri" id="b-ssave">Guardar ajustes</button><button class="btn" id="b-sreset">Restablecer valores por defecto</button><span class="mut" id="s-saved"></span></div>
+  </div></div>
+</section>
+</main>
+
+<style>
+dialog{max-width:min(720px,94vw);width:100%;border:1px solid var(--line);border-radius:16px;background:var(--bg2);color:var(--ink);padding:0}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+.dlg-h{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.dlg-h h3{margin:0;flex:1}
+.dlg-b{padding:16px 18px;max-height:70vh;overflow:auto}
+.dlg-f{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line)}
+.dlg-b img{max-width:100%;border-radius:10px;display:block}
+pre.mail{white-space:pre-wrap;background:#0f1113;border:1px solid var(--line);border-radius:10px;padding:12px;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;max-height:40vh;overflow:auto}
+</style>
+<dialog id="dlg"><div class="dlg-h"><h3 id="dlg-t"></h3><button class="btn" id="dlg-x" aria-label="Cerrar">✕</button></div><div class="dlg-b" id="dlg-b"></div><div class="dlg-f" id="dlg-f"></div></dialog>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/fflate/fflate.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

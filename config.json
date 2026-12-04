@@ -1,0 +1,5 @@
+{
+  "_comentario": "Valores por defecto para todas las personas que usen esta copia publicada de BacheBus. feedbackUrl/feedbackKey: servidor que recoge las revisiones para reentrenar (puede ser público). No pongas aquí la clave del servidor de reenvío de correos.",
+  "feedbackUrl": "",
+  "feedbackKey": ""
+}

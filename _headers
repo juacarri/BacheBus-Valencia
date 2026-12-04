@@ -1,0 +1,4 @@
+# Netlify / Cloudflare Pages: aislamiento entre orígenes para que ONNX Runtime use varios hilos (más rápido en CPU).
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless

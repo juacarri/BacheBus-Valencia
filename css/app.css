@@ -1,0 +1,40 @@
+/*
+VOICE: herramienta de trabajo para conductores y técnicos: directa, legible a un vistazo, sin adornos.
+IDEA: el parabrisas del autobús y la señalización de obras: asfalto oscuro, amarillo de obra, marcas viales discontinuas.
+PICTURE: vista desde el puesto de conducción con la calzada, el horizonte calibrado y un bache enmarcado por el detector.
+COLOUR and TYPE: asfalto #15171a, gris marca vial, amarillo obra #ffd400; severidad leve/moderada/grave. Barlow Condensed + Barlow.
+LAYOUT: una columna de acción en móvil, dos en escritorio; la cámara ocupa toda la pantalla en ruta.
+*/
+:root{
+  color-scheme:dark;
+  --bg:#15171a; --bg2:#1e2125; --bg3:#272b30; --line:#3a3f46;
+  --ink:#f2f2ee; --mut:#a9adb3; --yel:#ffd400; --yel-ink:#161616;
+  --leve:#8fb3c8; --mod:#ffae1f; --grave:#ff4b3a; --ok:#4cc38a;
+  --r:12px; --head:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:var(--head);font-weight:700;line-height:1.05;margin:0 0 .4em;text-wrap:balance}
+h1{font-size:clamp(34px,6vw,52px)} h2{font-size:clamp(26px,4vw,34px)} h3{font-size:21px}
+p{margin:.3em 0 .8em} a{color:var(--yel)} small,.mut{color:var(--mut)}
+button,.btn,input,select,textarea{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg3);text-decoration:none;cursor:pointer;font-weight:600;white-space:nowrap}
+.btn:hover{border-color:#5a616b}.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.btn.pri{background:var(--yel);color:var(--yel-ink);border-color:var(--yel)}
+.btn.big{min-height:64px;font-size:20px;font-family:var(--head);letter-spacing:.01em;padding:12px 22px}
+.btn.dan{background:#3a1715;border-color:#7a2a22;color:#ffd9d4}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.band{padding:clamp(20px,4vw,48px) max(4vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;font-size:14px;font-weight:600;background:var(--bg3);border:1px solid var(--line);white-space:nowrap}
+.sev0{--c:var(--leve)}.sev1{--c:var(--mod)}.sev2{--c:var(--grave)}
+.chip.sev{background:color-mix(in srgb,var(--c) 22%,transparent);border-color:var(--c);color:var(--ink)}
+.chip.sev::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c)}
+input[type=text],input[type=email],input[type=tel],input[type=url],input[type=number],input[type=password],input[type=datetime-local],select{width:100%;min-height:44px;padding:8px 12px;border-radius:9px;border:1px solid var(--line);background:#0f1113;font-size:16px}
+label{display:block;font-weight:600;margin-bottom:4px}
+[hidden]{display:none!important}
+.dashes{height:6px;background:repeating-linear-gradient(90deg,var(--yel) 0 36px,transparent 36px 64px);opacity:.9}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

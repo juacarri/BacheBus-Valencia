@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+runs/
+relay/feedback/
+.DS_Store
+Thumbs.db
