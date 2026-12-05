@@ -19,6 +19,7 @@ La cámara y el GPS solo funcionan en páginas HTTPS (o en `localhost`). La carp
 
 - **GitHub Pages** (recomendado): sube el repositorio a GitHub y en *Settings → Pages* elige *Source: GitHub Actions*. El flujo `.github/workflows/pages.yml` publica la web en cada cambio de la rama `main` (en una cuenta gratuita el repositorio tiene que ser público). Pages no permite cabeceras propias, así que en CPU se usa un solo hilo; con WebGPU no se nota.
 - **Netlify Drop**: arrastra la carpeta a <https://app.netlify.com/drop>. El fichero `_headers` activa el aislamiento entre orígenes para que el cálculo en CPU use varios hilos.
+- **Pantalla**: en vertical y en escritorio, los datos y botones van en una banda bajo la imagen; con el móvil en horizontal, en una columna a la derecha. La imagen de la cámara no queda tapada en ningún caso.
 - **Servidor propio** (UBC, UPV, Ajuntament…): cualquier servidor HTTPS. Sirve `.mjs` como `text/javascript` y `.wasm` como `application/wasm`. Opcionalmente añade las cabeceras de `_headers`.
 - **Prueba local**: `python3 -m http.server 8000` y abre `http://localhost:8000` (en el móvil hace falta HTTPS).
 
@@ -73,9 +74,21 @@ app (revisión sí/no) ──► servidor de BacheBus (/feedback) ──► GitH
 
 Para reentrenar a mano: `python train/retrain.py --feedback-url https://tu-servidor --trainer-token … [--dry-run]`.
 
+## Filtros contra falsos positivos
+
+Antes de contar una detección, la app la pasa por tres filtros (en el worker de inferencia, unos 3–4 ms por detección):
+
+1. **Marcas viales**: si dentro del recuadro más del 15 % de los píxeles son pintura blanca o amarilla (mucho más claros que la calzada y sin color, o amarillos saturados, formando zonas y no brillos sueltos), se descarta.
+2. **Tapas y alcantarillas** (RANSAC de elipses): sobre los bordes de la imagen se busca una elipse (una tapa circular vista en perspectiva) cuyo contorno sea continuo y siga la dirección de los bordes. Si la elipse rodea el objeto casi por completo, se descarta.
+3. **Formas rectas** (RANSAC secuencial de rectas): dos o más bordes rectos, nítidos y continuos que crucen la mayor parte del recuadro delatan rejillas, tapas rectangulares, parches de asfalto o bordes de marcas. Se descarta.
+
+Un bache tiene un borde irregular. En la cámara, las detecciones descartadas se ven con un recuadro azul discontinuo y el motivo («marca», «tapa», «recto»), y el resumen de la ruta indica cuántas se descartaron.
+
+Medido aquí: sobre 3.792 recuadros de baches reales (fotos de la web) los filtros descartan el 25 % (22 % por la regla de pintura, 2 % por rectas, 2 % por elipses); sobre negativos sintéticos descartan el 83 % de las marcas viales, el 100 % de las tapas circulares y los parches y el 32 % de las rejillas. Son cifras orientativas: las tapas y marcas eran sintéticas, y conviene ajustar los umbrales con rutas reales. La regla de pintura es la más agresiva: subirla a 0,25 en *Ajustes* reduce los baches perdidos a cerca del 10 % a cambio de dejar pasar más marcas.
+
 ## Severidad y «% de acierto»
 
-- **Confianza**: media de las tres puntuaciones más altas del detector para ese bache (0–100 %). Es la seguridad del modelo, no una probabilidad calibrada. Un bache se da por **confirmado** si se detecta en al menos 2 fotogramas (ajustable); los demás aparecen como «dudosos».
+- **Confianza**: media de las tres puntuaciones más altas del detector para ese bache (0–100 %). Es la seguridad del modelo, no una probabilidad calibrada. Un bache solo se da por **bueno** si su confianza es de al menos el **75 %** y se ha detectado en al menos 2 fotogramas (ambos ajustables); los demás aparecen como «dudosos», no se proponen para enviar y no cuentan en el marcador de la ruta.
 - **Severidad** (leve / moderada / grave) a partir de la **anchura aparente** estimada sobre la calzada (por defecto < 0,30 m, 0,30–0,60 m, > 0,60 m). Si el autobús pasa por encima y el acelerómetro mide un impacto fuerte, la severidad sube. La profundidad no se puede medir con una sola cámara, así que es una estimación orientativa.
 - **Ubicación**: posición GPS del autobús en el instante del fotograma, desplazada la distancia y el lado estimados en la dirección de marcha. El error típico es el del GPS del móvil (5–10 m en calles con edificios altos). La dirección postal se obtiene de OpenStreetMap (Nominatim) y puede desactivarse.
 - **Fotograma**: número de fotograma analizado en la ruta (y segundo del vídeo en el modo vídeo), con la foto guardada.

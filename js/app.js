@@ -115,10 +115,17 @@ function drawOverlay() {
   const k = r.w / L.W;
   g.font = '700 15px system-ui, sans-serif';
   for (const d of L.dets) {
-    const strong = d.score >= S.conf && MODEL.reportClasses.includes(d.cls);
+    if (d.score < S.conf || !MODEL.reportClasses.includes(d.cls)) continue;
     const x = r.x + d.x1 * k, y = r.y + d.y1 * k, w = (d.x2 - d.x1) * k, h = (d.y2 - d.y1) * k;
-    g.strokeStyle = strong ? '#ffd400' : 'rgba(255,255,255,.45)'; g.lineWidth = strong ? 3 : 1.5; g.strokeRect(x, y, w, h);
-    if (strong) { const t = `${Math.round(d.score * 100)}%`; const tw = g.measureText(t).width + 10; g.fillStyle = '#ffd400'; g.fillRect(x, y - 20, tw, 20); g.fillStyle = '#161616'; g.fillText(t, x + 5, y - 5); }
+    if (d.rej) { // descartada por los filtros: discontinua y con el motivo
+      g.setLineDash([6, 5]); g.strokeStyle = 'rgba(79,210,255,.85)'; g.lineWidth = 2; g.strokeRect(x, y, w, h); g.setLineDash([]);
+      g.fillStyle = 'rgba(79,210,255,.9)'; g.fillText({ marca_vial: 'marca', tapa: 'tapa', forma_recta: 'recto' }[d.rej] || 'no', x + 4, y + h - 5);
+      continue;
+    }
+    const good = d.score >= S.minConf;
+    g.strokeStyle = good ? '#ffd400' : 'rgba(255,255,255,.55)'; g.lineWidth = good ? 3 : 1.5; g.strokeRect(x, y, w, h);
+    const t = `${Math.round(d.score * 100)}%`, tw = g.measureText(t).width + 10;
+    g.fillStyle = good ? '#ffd400' : 'rgba(255,255,255,.75)'; g.fillRect(x, y - 20, tw, 20); g.fillStyle = '#161616'; g.fillText(t, x + 5, y - 5);
   }
 }
 const ro = new ResizeObserver(() => { placeHandles(); drawOverlay(); });
@@ -173,7 +180,7 @@ function closeLive() {
   stopSensors();
   vid.pause(); vid.srcObject = null;
   if (vid.src) { URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); vid.load(); }
-  $('#v-live').hidden = true; document.body.style.overflow = '';
+  $('#v-live').hidden = true; $('#v-live').classList.remove('run'); document.body.style.overflow = '';
 }
 
 async function openLive(mode) {
@@ -221,8 +228,8 @@ async function startRun() {
   try { await READY; } catch { toast('El modelo no se ha podido cargar.'); return; }
   LV.routeId = 'r' + Date.now().toString(36);
   LV.collector = new Collector(S, LV.routeId, MODEL.reportClasses);
-  LV.frameIdx = 0; LV.errors = 0; LV.lastNeg = 0; LV.cam = null; LV.running = true;
-  $('#b-start').hidden = true; $('#b-cancel').hidden = true; $('#b-stop').hidden = false;
+  LV.frameIdx = 0; LV.errors = 0; LV.lastNeg = 0; LV.cam = null; LV.running = true; LV.rej = {};
+  $('#b-start').hidden = true; $('#b-cancel').hidden = true; $('#b-stop').hidden = false; $('#v-live').classList.add('run');
   $('#h-hor').hidden = true; $('#h-bot').hidden = true;
   if (LV.mode === 'live') {
     LV.t0 = Date.now();
@@ -243,10 +250,12 @@ async function processFrame(bmp, t, videoT) {
   const W = bmp.width, H = bmp.height;
   if (!LV.cam || LV.cam.W !== W || LV.cam.H !== H) LV.cam = camModel(S, W, H);
   const forceNegative = S.saveDataset && t - LV.lastNeg > 15000;
-  const r = await det.detect(bmp, { roi: roiFor(W, H), conf: S.conf, minScore: 0.15, reportCls: MODEL.reportClasses, names: MODEL.names, wantEvidence: true, privacyY: S.privacy ? Math.max(0, (S.horizon - 0.03) * H) : 0, wantDataset: S.saveDataset, forceNegative });
+  const filters = { markMax: S.markMax >= 1 ? null : S.markMax, geom: !!S.geomFilter };
+  const r = await det.detect(bmp, { roi: roiFor(W, H), conf: S.conf, minScore: 0.15, reportCls: MODEL.reportClasses, names: MODEL.names, wantEvidence: true, privacyY: S.privacy ? Math.max(0, (S.horizon - 0.03) * H) : 0, wantDataset: S.saveDataset, forceNegative, filters });
   const frameIdx = ++LV.frameIdx;
   const pos = LV.track.at(t);
-  const res = LV.collector.addFrame(r.dets, { t, frameIdx, videoT, pos, cam: LV.cam, hasEvidence: !!r.evidence, roi: r.roi, allDets: r.dets });
+  for (const d of r.dets) if (d.rej) LV.rej[d.rej] = (LV.rej[d.rej] || 0) + 1;
+  const res = LV.collector.addFrame(r.dets.filter(d => !d.rej), { t, frameIdx, videoT, pos, cam: LV.cam, hasEvidence: !!r.evidence, roi: r.roi, allDets: r.dets });
   for (const { c, isBest } of res) if (isBest && r.evidence) {
     putBlob(c.id + ':full', r.evidence, LV.routeId).catch(() => {});
     if (r.clean) putBlob(c.id + ':clean', r.clean, LV.routeId).catch(() => {});
@@ -278,11 +287,12 @@ async function videoLoop() {
     bar.style.width = (100 * ts / dur).toFixed(1) + '%';
     $('#s-time').textContent = `${pad(Math.floor(ts / 60))}:${pad(Math.floor(ts % 60))}`;
     $('#s-fps').textContent = fmtNum(LV.fps, 1);
-    $('#s-n').textContent = LV.collector.clusters.filter(c => c.hits >= S.minHits).length;
+    $('#s-n').textContent = confirmedCount();
   }
   if (LV.running) finish();
 }
 
+const confirmedCount = () => LV.collector ? LV.collector.clusters.filter(c => c.hits >= S.minHits && c.conf >= S.minConf).length : 0;
 function kmSince(t0) { let m = 0; const F = LV.track.fixes; for (let i = 1; i < F.length; i++) if (F[i].t >= t0 && (F[i].acc || 0) < 40) m += haversine(F[i - 1].lat, F[i - 1].lon, F[i].lat, F[i].lon); return m / 1000; }
 function hud() {
   if (!LV.running) { const f = LV.track.last(); $('#s-gps').textContent = f ? '±' + Math.round(f.acc) + ' m' : 'buscando'; return; }
@@ -293,7 +303,7 @@ function hud() {
   $('#s-spd').textContent = fresh && f.spd != null ? Math.round(f.spd * 3.6) : '–';
   $('#s-gps').textContent = fresh ? '±' + Math.round(f.acc) + ' m' : 'sin señal';
   $('#s-fps').textContent = fmtNum(LV.fps, 1);
-  $('#s-n').textContent = LV.collector.clusters.filter(c => c.hits >= S.minHits).length;
+  $('#s-n').textContent = confirmedCount();
 }
 
 function snapshot(partial) {
@@ -304,11 +314,11 @@ function snapshot(partial) {
     id: LV.routeId, mode: LV.mode, partial,
     name: live ? `Ruta del ${fmtDate(LV.t0)}` : `Vídeo ${LV.video.file.name}`,
     start: LV.t0, end, km: kmSince(LV.t0), frames: LV.frameIdx, dets: C.dets,
-    ep: det.info && det.info.ep, model: MODEL.name, settings: { camHeight: S.camHeight, hfov: S.hfov, horizon: S.horizon, bottom: S.bottom, conf: S.conf },
+    ep: det.info && det.info.ep, model: MODEL.name, rejected: { ...LV.rej }, settings: { camHeight: S.camHeight, hfov: S.hfov, horizon: S.horizon, bottom: S.bottom, conf: S.conf },
     track: fixes.map(f => ({ t: f.t, lat: +f.lat.toFixed(7), lon: +f.lon.toFixed(7), acc: f.acc != null ? Math.round(f.acc) : null }))
   };
   const ps = C.clusters.map(c => {
-    const p = { id: c.id, routeId: c.routeId, n: c.n, hits: c.hits, conf: c.conf, maxScore: c.maxScore, lat: c.lat, lon: c.lon, gpsAcc: c.gpsAcc, width: c.width ?? null, length: c.length ?? null, jolt: c.jolt, firstT: c.firstT, bestT: c.bestT ?? c.firstT, videoT: c.videoT ?? null, frameIdx: c.frameIdx ?? null, bestBox: c.bestBox || c.lastBox, frameW: c.frameW || (LV.cam && LV.cam.W), frameH: c.frameH || (LV.cam && LV.cam.H), bestDist: c.bestDist ?? null, cls: c.cls, roi: c.roi || null, others: c.others || [], confirmed: c.hits >= S.minHits, status: 'pendiente', selected: null, address: null, verdict: null, reason: null };
+    const p = { id: c.id, routeId: c.routeId, n: c.n, hits: c.hits, conf: c.conf, maxScore: c.maxScore, lat: c.lat, lon: c.lon, gpsAcc: c.gpsAcc, width: c.width ?? null, length: c.length ?? null, jolt: c.jolt, firstT: c.firstT, bestT: c.bestT ?? c.firstT, videoT: c.videoT ?? null, frameIdx: c.frameIdx ?? null, bestBox: c.bestBox || c.lastBox, frameW: c.frameW || (LV.cam && LV.cam.W), frameH: c.frameH || (LV.cam && LV.cam.H), bestDist: c.bestDist ?? null, cls: c.cls, roi: c.roi || null, others: c.others || [], confirmed: c.hits >= S.minHits && c.conf >= S.minConf, status: 'pendiente', selected: null, address: null, verdict: null, reason: null };
     p.sev = severity(p, S);
     return p;
   });
@@ -388,6 +398,8 @@ async function showSummary(id) {
   await BOUNDARY; await CONFIG;
   for (const p of ps) {
     p.sev = severity(p, S); p.prev = null; p.outside = p.lat != null && !insideValencia(p.lat, p.lon);
+    p.confirmed = p.hits >= S.minHits && p.conf >= S.minConf;
+    if (!p.confirmed && p.status === 'pendiente') p.selected = false;
     if (p.lat != null && p.status === 'pendiente') for (const r of reported) {
       if (r.potholeId !== p.id && now - r.t <= S.dedupDays * 864e5 && haversine(p.lat, p.lon, r.lat, r.lon) <= S.dedupRadius) { p.prev = r; break; }
     }
@@ -397,7 +409,8 @@ async function showSummary(id) {
   SUM = { route, ps };
   $('#r-title').textContent = route.name + (route.partial ? ' (incompleta)' : '');
   const nOut = ps.filter(p => p.outside).length;
-  $('#r-sub').textContent = `${fmtDate(route.start)} · motor ${route.ep || '–'} · ${route.model || ''}${nOut ? ` · ${nOut} fuera del término municipal de València (no se pueden enviar)` : ''}`;
+  const rj = route.rejected || {}, nRej = (rj.marca_vial || 0) + (rj.tapa || 0) + (rj.forma_recta || 0);
+  $('#r-sub').textContent = `${fmtDate(route.start)} · motor ${route.ep || '–'} · ${route.model || ''}${nOut ? ` · ${nOut} fuera del término municipal de València (no se pueden enviar)` : ''}${nRej ? ` · detecciones descartadas por los filtros: ${rj.marca_vial || 0} marcas viales, ${rj.tapa || 0} tapas, ${rj.forma_recta || 0} formas rectas` : ''} · solo se dan por buenos los baches con confianza ≥ ${Math.round(S.minConf * 100)} %`;
   const conf = ps.filter(p => p.confirmed), dur = Math.max(0, Math.round((route.end - route.start) / 60000));
   const k = [[`${dur} min`, 'duración'], [fmtNum(route.km, 1), 'km'], [route.frames, 'fotogramas analizados'], [conf.length, 'baches confirmados'], [conf.filter(p => p.sev === 2).length, 'graves'], [ps.length - conf.length, 'dudosos']];
   $('#kpis').innerHTML = k.map(([v, l]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');

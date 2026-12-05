@@ -130,25 +130,38 @@
 
 <!-- ============ CÁMARA / ANÁLISIS ============ -->
 <style>
-.live{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column}
-.stage{position:relative;flex:1;overflow:hidden;touch-action:none}
+/* La imagen de la cámara nunca queda tapada: los datos y botones van en una banda aparte
+   (abajo en vertical y en escritorio; a la derecha con el móvil en horizontal). */
+.live{position:fixed;inset:0;z-index:50;background:#000;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.stage{position:relative;overflow:hidden;touch-action:none;min-height:0}
 .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .hline{position:absolute;left:0;right:0;height:44px;margin-top:-22px;cursor:ns-resize;display:flex;align-items:center;touch-action:none}
 .hline::before{content:"";position:absolute;left:0;right:0;top:21px;border-top:2px dashed #4fd2ff}
 .hline span{position:relative;margin-left:12px;background:#4fd2ff;color:#08202a;font-weight:700;font-size:14px;padding:4px 12px;border-radius:99px}
 .hline.bot::before{border-color:#ff9f43}.hline.bot span{background:#ff9f43;color:#2a1600}
-.hud{display:flex;gap:8px;align-items:center;padding:8px max(12px,env(safe-area-inset-left));background:rgba(12,13,15,.92)}
-.hud.top{position:absolute;top:0;left:0;right:0;flex-wrap:wrap;padding-top:max(8px,env(safe-area-inset-top));background:linear-gradient(rgba(0,0,0,.75),rgba(0,0,0,0))}
-.stat{min-width:64px;text-align:center}
-.stat b{display:block;font-family:var(--head);font-size:26px;line-height:1}
+.calib{position:absolute;left:10px;top:10px;max-width:min(60ch,calc(100% - 20px));background:rgba(12,13,15,.85);padding:8px 12px;border-radius:10px;font-size:14px;color:#d8dbe0}
+.live.run .calib{display:none}
+.side{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:#0c0d0f;border-top:1px solid #23262b}
+.stats{display:flex;flex-wrap:wrap;gap:4px 14px;margin-right:auto}
+.stat{min-width:56px;text-align:center}
+.stat b{display:block;font-family:var(--head);font-size:24px;line-height:1}
 .stat span{font-size:12px;color:var(--mut)}
 .stat.hi b{color:var(--yel)}
-.hud.bottom{justify-content:flex-end;flex-wrap:wrap;padding-bottom:max(8px,env(safe-area-inset-bottom))}
-#calib-msg{margin-right:auto;font-size:14px;color:#d8dbe0;max-width:52ch}
+.ctrls{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .hold{position:relative;overflow:hidden}.hold i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.25)}
-.prog{height:8px;background:#222}.prog i{display:block;height:100%;width:0;background:var(--yel)}
-.toast{position:absolute;left:50%;top:84px;transform:translateX(-50%);background:rgba(20,20,20,.9);border:1px solid var(--line);padding:8px 14px;border-radius:10px;font-size:15px;max-width:90vw}
+.prog{flex-basis:100%;height:6px;background:#222}.prog i{display:block;height:100%;width:0;background:var(--yel)}
+.toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(20,20,20,.9);border:1px solid var(--line);padding:8px 14px;border-radius:10px;font-size:15px;max-width:90%}
+@media (orientation:landscape) and (max-height:620px){
+  .live{grid-template-columns:minmax(0,1fr) clamp(118px,17vw,190px);grid-template-rows:minmax(0,1fr)}
+  .side{flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:space-between;gap:8px;border-top:0;border-left:1px solid #23262b;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) 8px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:6px 4px;margin:0}
+  .stat{min-width:0}.stat b{font-size:20px}.stat span{font-size:11px}
+  .ctrls{flex-direction:column;align-items:stretch}
+  .ctrls .btn{white-space:normal;min-height:44px;padding:6px 8px;font-size:15px;line-height:1.15}
+  .ctrls .btn.big{min-height:52px;font-size:17px}
+  .prog{flex-basis:auto}
+}
 </style>
 <section id="v-live" class="live" hidden>
   <div class="stage" id="stage">
@@ -156,7 +169,11 @@
     <canvas id="ov"></canvas>
     <div class="hline" id="h-hor" data-k="horizon"><span>Horizonte</span></div>
     <div class="hline bot" id="h-bot" data-k="bottom"><span>Límite inferior</span></div>
-    <div class="hud top">
+    <div class="calib" id="calib-msg">Arrastra la línea azul hasta el horizonte de la calzada y la naranja justo por encima del salpicadero o el limpiaparabrisas.</div>
+    <div class="toast" id="toast" hidden></div>
+  </div>
+  <aside class="side">
+    <div class="stats">
       <div class="stat"><b id="s-time">00:00</b><span>tiempo</span></div>
       <div class="stat"><b id="s-km">0,0</b><span>km</span></div>
       <div class="stat"><b id="s-spd">–</b><span>km/h</span></div>
@@ -164,15 +181,13 @@
       <div class="stat"><b id="s-fps">–</b><span>fps</span></div>
       <div class="stat hi"><b id="s-n">0</b><span>baches</span></div>
     </div>
-    <div class="toast" id="toast" hidden></div>
-  </div>
-  <div class="prog" id="vprog" hidden><i></i></div>
-  <div class="hud bottom">
-    <div id="calib-msg">Arrastra la línea azul hasta el horizonte de la calzada y la naranja justo por encima del salpicadero o el limpiaparabrisas.</div>
-    <button class="btn" id="b-cancel">Cancelar</button>
-    <button class="btn pri big" id="b-start">Iniciar ruta</button>
-    <button class="btn dan big hold" id="b-stop" hidden><i></i>Mantén pulsado para finalizar</button>
-  </div>
+    <div class="prog" id="vprog" hidden><i></i></div>
+    <div class="ctrls">
+      <button class="btn" id="b-cancel">Cancelar</button>
+      <button class="btn pri big" id="b-start">Iniciar ruta</button>
+      <button class="btn dan big hold" id="b-stop" hidden><i></i>Mantén pulsado para finalizar</button>
+    </div>
+  </aside>
 </section>
 
 <!-- ============ RESUMEN ============ -->

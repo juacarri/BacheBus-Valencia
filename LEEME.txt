@@ -1,0 +1,13 @@
+Actualización de BacheBus (commit 736a867 sobre 0065025)
+
+Opción A · GitHub Desktop
+  1. Copia el contenido de esta carpeta (salvo LEEME.txt y el .bundle) encima de tu carpeta BacheBus-Valencia, reemplazando los ficheros.
+  2. En GitHub Desktop verás 7 ficheros cambiados: escribe un mensaje, «Commit to main» y «Push origin».
+
+Opción B · Línea de comandos (conserva el commit tal cual)
+  cd ruta/a/BacheBus-Valencia
+  git pull ruta/a/bachebus-actualizacion.bundle main
+  git push
+
+Al publicarse, GitHub Pages vuelve a desplegar la web. La versión de caché pasa a bachebus-v2,
+así que los móviles que ya la tenían instalada cargan la versión nueva al abrirla con conexión.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0 · BacheBus València © 2026 Juan Pedro Carbonell-Rivera
 // Worker de inferencia: ONNX Runtime Web (WebGPU o WASM), preprocesado letterbox, decodificación YOLO
 // y generación de las imágenes de evidencia. Corre fuera del hilo principal para no bloquear la interfaz.
+import { analyse, roadLuma } from './filters.js';
 let ort = null, session = null, inName = '', outName = '', inH = 384, inW = 640, ep = '';
 let cv = null, cx = null;
 
@@ -99,9 +100,18 @@ async function frame(m) {
     x2: Math.min(r.x + r.w, (d.x2 - px) / s + r.x), y2: Math.min(r.y + r.h, (d.y2 - py) / s + r.y),
     score: d.score, cls: d.cls
   })).filter(d => d.x2 - d.x1 > 2 && d.y2 - d.y1 > 2);
+  // Filtros posteriores (marcas viales, tapas, formas rectas) sobre las detecciones candidatas.
+  if (m.filters) {
+    const road = roadLuma(px4);
+    for (const d of dets) {
+      if (d.score < m.conf || !m.reportCls.includes(d.cls)) continue;
+      const a = analyse(bmp, d, m.filters, road);
+      if (a.reason) d.rej = a.reason;
+    }
+  }
 
   let evidence = null, clean = null, dataset = null;
-  const strong = dets.filter(d => d.score >= m.conf && m.reportCls.includes(d.cls));
+  const strong = dets.filter(d => d.score >= m.conf && m.reportCls.includes(d.cls) && !d.rej);
   // evidence: foto anotada para la persona; clean: recorte de calzada sin anotar, para revisar y reentrenar.
   if (m.wantEvidence && strong.length) { evidence = await renderEvidence(bmp, strong, m); clean = await roiJpeg(bmp, r, 0.88); }
   if (m.wantDataset && (dets.some(d => d.score >= 0.15) || m.forceNegative)) {
